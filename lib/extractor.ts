@@ -101,8 +101,16 @@ const BUILTIN_FIELDS: BuiltinField[] = [
       '\\b(?:' +
       '\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}' +
       '|\\d{1,2}[-/.]\\d{1,2}[-/.](?:\\d{4}|\\d{2})' +
-      '|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:' + MONTHS + ')\\.?,?\\s+\\d{4}' +
-      '|(?:' + MONTHS + ')\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}' +
+      // `,?\\s+` was `,` optional and whitespace REQUIRED, so "Feb 2, 2024"
+      // read and "Feb 2,2024" did not - which is how most people type it and
+      // how it arrives from a chat export. A comma now stands in place of the
+      // space rather than needing one after it.
+      //
+      // Not `,?\\s*`, which would allow neither and read "Feb 22024" as a date:
+      // the day takes 2 and the year takes the rest. One separator is still
+      // required, it just no longer has to be whitespace.
+      '|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:' + MONTHS + ')\\.?(?:,\\s*|\\s+)\\d{4}' +
+      '|(?:' + MONTHS + ')\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)\\d{4}' +
       ')\\b',
     flags: 'gi',
   },

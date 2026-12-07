@@ -231,3 +231,49 @@ test('the "messages" split mode can be chosen explicitly', () => {
   assert.equal(r.mode, 'whole');
   assert.match(r.reason, /no headers/);
 });
+
+// A date with no space after the comma - "Feb 2,2024" - is how most people
+// type one and how it arrives from a chat export. The rule required whitespace
+// after the optional comma, so every such date was simply absent from the
+// table while Username, Platform and Credit all read correctly: the row looked
+// complete and was missing the one field nobody could see was missing.
+test('a date with no space after the comma is still a date', () => {
+  assert.deepEqual(E.extract('Feb 2,2024'), [{ Date: 'Feb 2,2024' }]);
+  assert.deepEqual(E.extract('2 Feb,2024'), [{ Date: '2 Feb,2024' }]);
+});
+
+test('the spellings that already worked still do', () => {
+  for (const spelling of ['Feb 2, 2024', 'Feb 2 2024', '2 Feb 2024', '2024-02-02', '02/02/2024']) {
+    assert.equal(E.extract(spelling).length, 1, spelling);
+    assert.ok(E.extract(spelling)[0].Date, `${spelling} produced no Date`);
+  }
+});
+
+// The reason the comma is an ALTERNATIVE to the space rather than both being
+// optional: with both optional, the day takes two digits and the year takes
+// the rest, and a number nobody wrote becomes a date.
+test('a month run into a number is not a date', () => {
+  assert.deepEqual(E.extract('Feb 22024'), []);
+  assert.deepEqual(E.extract('Feb22024'), []);
+});
+
+test('a chat export keeps each message’s own date, not the chat timestamp', () => {
+  const text = [
+    '[2/2/2024, 22:22] +1 (587) 807-0785: Feb 2,2024',
+    'Username: Mikey5555',
+    'Platform: vblink',
+    'Credit: 1500',
+    'Recharged ✅',
+    'Payment Pending ❗',
+    '[2/3/2024, 08:30] +1 (587) 807-0785: Feb 3,2024',
+    'Username: Mikey5555',
+    'Platform: vblink',
+    'Credit: 4672',
+    'Recharged ✅',
+    'Payment Pending ❗',
+  ].join('\n');
+  assert.deepEqual(E.extract(text), [
+    { Username: 'Mikey5555', Platform: 'vblink', Credit: '1500', Date: 'Feb 2,2024' },
+    { Username: 'Mikey5555', Platform: 'vblink', Credit: '4672', Date: 'Feb 3,2024' },
+  ]);
+});
