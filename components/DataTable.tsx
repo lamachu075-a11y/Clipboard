@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Row } from '../lib/types.ts';
-import { formatNumber } from '../lib/summary.ts';
+import { formatNumber, splitOf, splitText } from '../lib/summary.ts';
 import type { Group } from '../lib/summary.ts';
 import { columnsOf } from '../lib/store.ts';
 import { fmtTime } from '../lib/projectio.ts';
@@ -53,6 +53,12 @@ interface DataTableProps {
   /** Column that is totalled ('' for none) and the total of all visible rows. */
   sumBy: string;
   total: number;
+  /**
+   * Show each total's labelled and unlabelled parts beside it. Decided by the
+   * summary (off when nothing is labelled, or when the grouping is the label),
+   * so the table and the chips above it never disagree.
+   */
+  split: boolean;
 }
 
 const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -168,6 +174,7 @@ export default function DataTable({
   groupBy,
   groups,
   sumBy,
+  split,
   total,
 }: DataTableProps) {
   const cols = columnsOf(rows);
@@ -293,10 +300,13 @@ export default function DataTable({
   };
 
   const span = 4 + cols.length + (keepSource ? 1 : 0);
-  const totalRow = (label: string, value: number, className: string) => (
+  const totalRow = (label: string, value: number, className: string, parts = '') => (
     <tr className={className}>
       <td className="meta num" />
-      <td className="meta total-label">{label}</td>
+      <td className="meta total-label">
+        {label}
+        {parts ? <span className="split-note">{parts}</span> : null}
+      </td>
       {cols.map((c, ci) => (
         // The first column also carries the label, for the phone table (which hides # and Captured).
         <td
@@ -361,17 +371,29 @@ export default function DataTable({
                 <span className="group-meta">
                   {plural(g.rows.length, 'row')}
                   {sumBy ? ` · ${sumBy} ${formatNumber(g.total)}` : ''}
+                  {split ? ` · ${splitText(g, true)}` : ''}
                 </span>
               </th>
             </tr>
             {g.rows.map((r, i) => renderRow(r, i))}
-            {sumBy ? totalRow(`Total ${g.label}`, g.total, 'subtotal') : null}
+            {sumBy ? totalRow(`Total ${g.label}`, g.total, 'subtotal', splitText(g, split)) : null}
           </tbody>
         ))
       ) : (
         <tbody>{list.map((r, i) => renderRow(r, i))}</tbody>
       )}
-      {sumBy ? <tfoot>{totalRow(grouped ? `All (${plural(list.length, 'row')})` : `Total (${plural(list.length, 'row')})`, total, 'grand-total')}</tfoot> : null}
+      {sumBy ? (
+        <tfoot>
+          {totalRow(
+            grouped ? `All (${plural(list.length, 'row')})` : `Total (${plural(list.length, 'row')})`,
+            total,
+            'grand-total',
+            // From the rows on screen, so hiding a group changes this the same
+            // way it changes the total it sits beside.
+            splitText(splitOf(list, sumBy), split)
+          )}
+        </tfoot>
+      ) : null}
     </table>
     </>
   );

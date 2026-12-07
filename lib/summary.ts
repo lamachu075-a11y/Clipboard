@@ -76,20 +76,33 @@ export function resolveSumBy(rows: Row[], choice: string): string {
   return nums.find((c) => c.toLowerCase() === choice.toLowerCase()) || '';
 }
 
-export interface Group {
+/** A total, and the parts of it that came from labelled and unlabelled rows. */
+export interface Split {
+  total: number;
+  labelled: number;
+  unlabelled: number;
+}
+
+export interface Group extends Split {
   /** The group's value of the group-by column ('' when missing). */
   key: string;
   label: string;
   rows: Row[];
-  total: number;
 }
 
-export interface Summary {
+export interface Summary extends Split {
   groupBy: string;
   sumBy: string;
   groups: Group[];
-  total: number;
   count: number;
+  /**
+   * Whether the labelled/unlabelled parts are worth showing.
+   *
+   * False when nothing is labelled - there would be one number and a zero -
+   * and false when the grouping IS the label, because then every group is one
+   * label already and splitting it again says nothing.
+   */
+  split: boolean;
 }
 
 export const NO_VALUE = '(no value)';
@@ -99,6 +112,23 @@ export function sumOf(rows: Row[], col: string): number {
   let t = 0;
   for (const r of rows) t += numericValue(r.data[col]) ?? 0;
   return Math.round(t * 100) / 100;
+}
+
+/** True when this row carries a label of its own. */
+const isLabelled = (row: Row): boolean => !!(row.label || '').trim();
+
+/**
+ * A column's total over rows, and the same total split by whether the row is
+ * labelled. The parts always add up to the whole: every row is in exactly one
+ * of them, and rounding is applied to each sum rather than carried between.
+ */
+export function splitOf(rows: Row[], col: string): Split {
+  if (!col) return { total: 0, labelled: 0, unlabelled: 0 };
+  return {
+    total: sumOf(rows, col),
+    labelled: sumOf(rows.filter(isLabelled), col),
+    unlabelled: sumOf(rows.filter((r) => !isLabelled(r)), col),
+  };
 }
 
 /**
@@ -112,7 +142,7 @@ export function summarize(rows: Row[], groupBy: string, sumBy: string): Summary 
       const raw = groupValueOf(r, groupBy);
       const id = raw.toLowerCase();
       let g = groups.get(id);
-      if (!g) groups.set(id, (g = { key: raw, label: raw || NO_VALUE, rows: [], total: 0 }));
+      if (!g) groups.set(id, (g = { key: raw, label: raw || NO_VALUE, rows: [], total: 0, labelled: 0, unlabelled: 0 }));
       g.rows.push(r);
     }
   }
@@ -120,9 +150,23 @@ export function summarize(rows: Row[], groupBy: string, sumBy: string): Summary 
     if (!a.key !== !b.key) return a.key ? -1 : 1; // "(no value)" last
     return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' });
   });
-  for (const g of list) g.total = sumBy ? sumOf(g.rows, sumBy) : 0;
-  return { groupBy, sumBy, groups: list, total: sumBy ? sumOf(rows, sumBy) : 0, count: rows.length };
+  for (const g of list) Object.assign(g, splitOf(g.rows, sumBy));
+  return {
+    groupBy,
+    sumBy,
+    groups: list,
+    ...splitOf(rows, sumBy),
+    count: rows.length,
+    split: !!sumBy && groupBy !== LABEL_KEY && hasLabels(rows),
+  };
 }
+
+/**
+ * The labelled/unlabelled parts as one phrase, for putting beside a total.
+ * '' when the split is off, so callers can append it unconditionally.
+ */
+export const splitText = (part: Split, show: boolean): string =>
+  show ? `${formatNumber(part.labelled)} labelled \u00b7 ${formatNumber(part.unlabelled)} unlabelled` : '';
 
 /** A total for display: thousands separators, up to 2 decimals. */
 export const formatNumber = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: 2 });

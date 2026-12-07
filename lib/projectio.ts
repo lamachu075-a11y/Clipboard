@@ -2,7 +2,7 @@
 import { columnsOf, columnsOfRow, uid } from './store.ts';
 import Pdf from './pdf.ts';
 import type { ProjectDoc, Row, Rules, SettingsInput } from './types.ts';
-import { formatNumber, summarize } from './summary.ts';
+import { formatNumber, splitText, summarize } from './summary.ts';
 import type { ReportSection } from './pdf.ts';
 
 export const PROJECT_APP = 'clipboard-extractor' as const;
@@ -73,28 +73,46 @@ export function pdfOf(
   const cols = columnsOf(list);
   const remarks = hasRemarks(list);
   const labels = hasLabelsOn(list);
-  const columns = ['#', 'Captured', ...cols, ...(labels ? ['Label'] : []), ...(remarks ? ['Remarks'] : [])];
+  // No "Captured" column: that is when this browser read the clipboard, not
+  // when anything in the row happened, and beside an extracted Date column it
+  // was a second date competing for the width. CSV, TSV and the copied table
+  // keep it - they are the data, this is a report.
+  const columns = ['#', ...cols, ...(labels ? ['Label'] : []), ...(remarks ? ['Remarks'] : [])];
   const toRows = (rows: Row[]): string[][] =>
-    rows.map((r, i) => [String(i + 1), fmtTime(r.capturedAt), ...cols.map((c) => r.data[c] ?? ''), ...(labels ? [r.label || ''] : []), ...(remarks ? [r.remark || ''] : [])]);
+    rows.map((r, i) => [String(i + 1), ...cols.map((c) => r.data[c] ?? ''), ...(labels ? [r.label || ''] : []), ...(remarks ? [r.remark || ''] : [])]);
+  // The label takes the '#' cell, which is where "Captured" used to push it.
   const totalRow = (label: string, total: number): string[] | undefined =>
-    sumBy ? ['', label, ...cols.map((c) => (c === sumBy ? formatNumber(total) : '')), ...(labels ? [''] : []), ...(remarks ? [''] : [])] : undefined;
+    sumBy ? [label, ...cols.map((c) => (c === sumBy ? formatNumber(total) : '')), ...(labels ? [''] : []), ...(remarks ? [''] : [])] : undefined;
 
   const s = summarize(list, groupBy, sumBy);
   const grouped = groupBy && s.groups.length >= 2;
   const totalText = sumBy ? ` · total ${sumBy}: ${formatNumber(s.total)}` : '';
+  // The same phrase the screen shows, so a printed report and the table it was
+  // printed from carry the same breakdown.
+  const splitNote = (part: Parameters<typeof splitText>[0]): string => (s.split ? ` · ${splitText(part, true)}` : '');
   const sections: ReportSection[] = [];
 
   if (grouped) {
     const groupsWord = `${groupBy.toLowerCase()}${/s$/i.test(groupBy) ? '' : 's'}`;
     sections.push({
       heading: `Summary by ${groupBy}`,
-      columns: [groupBy, 'Rows', ...(sumBy ? [`Total ${sumBy}`] : [])],
-      rows: s.groups.map((g) => [g.label, String(g.rows.length), ...(sumBy ? [formatNumber(g.total)] : [])]),
-      totalRow: [`All ${groupsWord}`, String(s.count), ...(sumBy ? [formatNumber(s.total)] : [])],
+      columns: [groupBy, 'Rows', ...(sumBy ? [`Total ${sumBy}`] : []), ...(s.split ? ['Labelled', 'Unlabelled'] : [])],
+      rows: s.groups.map((g) => [
+        g.label,
+        String(g.rows.length),
+        ...(sumBy ? [formatNumber(g.total)] : []),
+        ...(s.split ? [formatNumber(g.labelled), formatNumber(g.unlabelled)] : []),
+      ]),
+      totalRow: [
+        `All ${groupsWord}`,
+        String(s.count),
+        ...(sumBy ? [formatNumber(s.total)] : []),
+        ...(s.split ? [formatNumber(s.labelled), formatNumber(s.unlabelled)] : []),
+      ],
     });
     sections.push({
       heading: `All ${groupsWord}`,
-      note: `${plural(s.count, 'row')}${totalText}`,
+      note: `${plural(s.count, 'row')}${totalText}${splitNote(s)}`,
       columns,
       rows: toRows(list),
       totalRow: totalRow(`Total (${plural(s.count, 'row')})`, s.total),
@@ -102,7 +120,7 @@ export function pdfOf(
     for (const g of s.groups) {
       sections.push({
         heading: `${groupBy}: ${g.label}`,
-        note: `${plural(g.rows.length, 'row')}${sumBy ? ` · total ${sumBy}: ${formatNumber(g.total)}` : ''}`,
+        note: `${plural(g.rows.length, 'row')}${sumBy ? ` · total ${sumBy}: ${formatNumber(g.total)}` : ''}${splitNote(g)}`,
         columns,
         rows: toRows(g.rows),
         totalRow: totalRow(`Total ${g.label}`, g.total),

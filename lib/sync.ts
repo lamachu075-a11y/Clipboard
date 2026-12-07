@@ -65,6 +65,22 @@ export const setKey = (key: string): void => {
 
 export const isOn = (): boolean => getKey().length >= MIN_KEY;
 
+/**
+ * A workspace key nobody has to think of.
+ *
+ * Sharing a table needs one, because a share lives on the server and the
+ * server scopes everything by workspace - but somebody who wants to send a
+ * friend a link has no reason to know that word exists. So pressing Share
+ * makes one if there is none, and it is still a real key: it can be read out
+ * of Settings and typed into another browser to share the whole library.
+ */
+export function newKey(): string {
+  const bytes = new Uint8Array(24);
+  if (isBrowser && window.crypto) window.crypto.getRandomValues(bytes);
+  else for (let at = 0; at < bytes.length; at++) bytes[at] = Math.floor(Math.random() * 256);
+  return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, '').slice(0, 32);
+}
+
 const mark = (): number => {
   if (!isBrowser) return 0;
   try { return Number(window.localStorage.getItem(MARK_STORAGE)) || 0; } catch { return 0; }

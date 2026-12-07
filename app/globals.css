@@ -690,3 +690,9 @@ button.autoread-start:hover { background: color-mix(in srgb, var(--ok) 10%, var(
 .shared tr.grand-total td { border-top: 2px solid var(--border); }
 .shared-foot { margin-top: 14px; }
 .shared .sync-row { max-width: 560px; }
+
+/* The labelled / unlabelled halves of a total (shown only when rows carry labels). */
+.split-note { display: block; font-weight: 400; font-size: 0.82em; color: var(--muted); margin-top: 2px; }
+.subtotal .split-note, .grand-total .split-note { white-space: nowrap; }
+.gchip .gsplit { display: block; font-size: 0.78em; color: var(--muted); white-space: nowrap; }
+.gchip.active .gsplit { color: inherit; opacity: 0.8; }

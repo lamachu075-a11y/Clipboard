@@ -9,7 +9,7 @@ import Store, { Library, columnsOf, uid } from '../lib/store.ts';
 import * as Sync from '../lib/sync.ts';
 import { BASE_PATH, download, pickTextFile, safeFileName, saveTextFile } from '../lib/files.ts';
 import { csvOf, fileOf, jsonOf, parseProject, pdfOf, sortedRows, tsvOf } from '../lib/projectio.ts';
-import { formatNumber, numericColumns, resolveGroupBy, resolveSumBy, summarize, LABEL_KEY } from '../lib/summary.ts';
+import { formatNumber, numericColumns, resolveGroupBy, resolveSumBy, splitOf, splitText, summarize, LABEL_KEY } from '../lib/summary.ts';
 import { Modal, ToastProvider, useDismiss, useIsTouch, useStored, useToast } from './common.tsx';
 import DataTable from './DataTable.tsx';
 import { REMARK, LABEL } from './DataTable.tsx';
@@ -154,6 +154,43 @@ function TablePage() {
   const [shareBusy, setShareBusy] = useState('');
   const [openCode, setOpenCode] = useState('');
   const [openingShared, setOpeningShared] = useState(false);
+
+  /**
+   * Share the table on screen, in one press.
+   *
+   * Sharing used to mean: save a project, find it in the Projects list, press
+   * Share on its row - and know what a workspace key was, because the button
+   * refused without one. Somebody who wants to send a friend a link should not
+   * have to learn three things first, and twice now the answer to "where is
+   * the share button" has been "you have no saved projects", which is a design
+   * failing rather than an answer.
+   *
+   * So this does the three steps itself: make a key if there is none, save the
+   * table, put it on the server, and hand back the link.
+   */
+  const shareCurrentTable = async () => {
+    if (!Store.getRows().length) return toast('Nothing to share yet: copy some text first.');
+    // A real key, kept here - it can be read out of Projects and typed into
+    // another browser to share the whole library, exactly as if it had been
+    // chosen by hand.
+    if (!Sync.isOn()) Sync.setKey(Sync.newKey());
+    setShareBusy('current');
+    setShare(null);
+    try {
+      if (!(await saveProject({ close: false, quiet: true }))) return;
+      const doc = currentDoc();
+      // Awaited, unlike the push Library.put fires off: a share made before
+      // the project has landed on the server is a link to nothing.
+      await Sync.pushProject(doc);
+      setShare(await Sync.createShare(doc.id));
+      setProjectsOpen(true);
+      refreshLibrary();
+    } catch (e) {
+      toast(errMsg(e));
+    } finally {
+      setShareBusy('');
+    }
+  };
 
   /** A link for one project. The secret comes back once and is not stored. */
   const shareProject = async (p: ProjectSummary) => {
@@ -738,6 +775,7 @@ function TablePage() {
     ['⇩', 'Download CSV (Excel)', () => runDownload('csv'), 'csv'],
     ['⇩', 'Download project file', () => runDownload('file')],
     ['⎙', 'Print / Save as PDF', () => runDownload('print')],
+    ['⇪', shareBusy === 'current' ? 'Making a link…' : 'Share this table', () => void shareCurrentTable(), 'share-table'],
     ['⧉', 'Copy table', copyTable],
     ['✎', 'Type or paste text', () => openTypeBox(false)],
   ];
@@ -948,6 +986,7 @@ function TablePage() {
             <button className={'gchip' + (activeGroup === null ? ' active' : '')} aria-pressed={activeGroup === null} onClick={() => setOnlyGroup(null)}>
               <b>All</b> <span>{plural(summary.count, 'row')}</span>
               {sumBy ? <span className="gtotal">{formatNumber(summary.total)}</span> : null}
+              {summary.split ? <span className="gsplit">{splitText(summary, true)}</span> : null}
             </button>
             {summary.groups.map((g) => {
               const key = g.key.toLowerCase();
@@ -955,6 +994,7 @@ function TablePage() {
                 <button key={key} className={'gchip' + (activeGroup === key ? ' active' : '')} aria-pressed={activeGroup === key} onClick={() => setOnlyGroup(activeGroup === key ? null : key)}>
                   <b>{g.label}</b> <span>{plural(g.rows.length, 'row')}</span>
                   {sumBy ? <span className="gtotal">{formatNumber(g.total)}</span> : null}
+                  {summary.split ? <span className="gsplit">{splitText(g, true)}</span> : null}
                 </button>
               );
             })}
@@ -969,6 +1009,7 @@ function TablePage() {
               groups={shownGroups}
               sumBy={sumBy}
               total={shownTotal}
+              split={summary.split}
               keepSource={settings.keepSource}
               sort={sort}
               onSort={onSort}

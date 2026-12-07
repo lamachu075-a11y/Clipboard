@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatNumber, hasLabels, LABEL_KEY, NO_VALUE, numericColumns, numericValue, resolveGroupBy, resolveSumBy, summarize } from '../lib/summary.ts';
+import { formatNumber, hasLabels, LABEL_KEY, NO_VALUE, numericColumns, numericValue, resolveGroupBy, resolveSumBy, splitText, summarize } from '../lib/summary.ts';
 import type { Row } from '../lib/types.ts';
 
 let n = 0;
@@ -133,4 +133,42 @@ test('an extracted column called Label is not mistaken for the row label', () =>
 test('hasLabels says whether anybody has used one', () => {
   assert.equal(hasLabels(MIXED), true);
   assert.equal(hasLabels([labelled('1', 'x', '1')]), false);
+});
+
+test("a platform's total splits into its labelled and unlabelled parts", () => {
+  const rows = [
+    { ...row({ Platform: 'os', Credit: '100' }), label: 'paid' },
+    { ...row({ Platform: 'os', Credit: '25' }), label: '  ' }, // blank is not a label
+    row({ Platform: 'os', Credit: '75' }),
+    { ...row({ Platform: 'android', Credit: '400' }), label: 'paid' },
+  ];
+  const s = summarize(rows, 'Platform', 'Credit');
+  assert.equal(s.split, true);
+
+  const os = s.groups.find((g) => g.key === 'os')!;
+  assert.deepEqual([os.total, os.labelled, os.unlabelled], [200, 100, 100]);
+
+  const android = s.groups.find((g) => g.key === 'android')!;
+  assert.deepEqual([android.total, android.labelled, android.unlabelled], [400, 400, 0]);
+
+  // The parts of every total add up to it, including the grand total.
+  assert.deepEqual([s.total, s.labelled, s.unlabelled], [600, 500, 100]);
+  for (const g of [...s.groups, s]) assert.equal(g.labelled + g.unlabelled, g.total);
+});
+
+test('the split is off when it would say nothing', () => {
+  // Nothing labelled: a total and a zero.
+  assert.equal(summarize(ROWS, 'Platform', 'Credit').split, false);
+
+  const labelled = [{ ...row({ Platform: 'os', Credit: '100' }), label: 'paid' }];
+  // Grouped BY the label: each group is already one label.
+  assert.equal(summarize(labelled, LABEL_KEY, 'Credit').split, false);
+  // Nothing being totalled.
+  assert.equal(summarize(labelled, 'Platform', '').split, false);
+});
+
+test('splitText reads as a phrase, and is empty when the split is off', () => {
+  const part = { total: 600, labelled: 1500.5, unlabelled: 3000 };
+  assert.equal(splitText(part, true), '1,500.5 labelled · 3,000 unlabelled');
+  assert.equal(splitText(part, false), '');
 });

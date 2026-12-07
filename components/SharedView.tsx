@@ -22,7 +22,7 @@ import * as Sync from '../lib/sync.ts';
 import { columnsOf } from '../lib/store.ts';
 import { csvOf, pdfOf, sortedRows, hasRemarks, hasLabelsOn } from '../lib/projectio.ts';
 import { download, safeFileName } from '../lib/files.ts';
-import { formatNumber, LABEL_KEY, resolveGroupBy, resolveSumBy, summarize } from '../lib/summary.ts';
+import { formatNumber, LABEL_KEY, resolveGroupBy, resolveSumBy, splitText, summarize } from '../lib/summary.ts';
 import type { ProjectDoc, Row } from '../lib/types.ts';
 
 const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -168,6 +168,7 @@ export default function SharedView() {
                   <tr className="subtotal">
                     <td colSpan={span}>
                       Subtotal · {sumBy} <b>{formatNumber(g.total)}</b>
+                      {summary.split ? <span className="split-note">{splitText(g, true)}</span> : null}
                     </td>
                   </tr>
                 ) : null}
@@ -181,6 +182,7 @@ export default function SharedView() {
               <tr className="grand-total">
                 <td colSpan={span}>
                   Total · {sumBy} <b>{formatNumber(summary.total)}</b>
+                  {summary.split ? <span className="split-note">{splitText(summary, true)}</span> : null}
                 </td>
               </tr>
             </tfoot>
