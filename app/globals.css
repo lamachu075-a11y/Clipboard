@@ -661,3 +661,18 @@ button.autoread-start:hover { background: color-mix(in srgb, var(--ok) 10%, var(
   .table-wrap.cards #table td.label-cell .label-add { opacity: 1; justify-self: start; font-size: 14px; }
   .table-wrap.cards #table tr.subtotal td.label-cell, .table-wrap.cards #table tr.grand-total td.label-cell { display: none; }
 }
+
+/* The project row's actions, in three groups rather than one queue.
+   Share used to sit between File and the delete button, which made it read as
+   a fourth way to download something. What it actually is belongs beside Open:
+   one opens the project here, the other lets somebody else open it. */
+.project-downloads { display: inline-flex; gap: 6px; padding-left: 10px; margin-left: 4px; border-left: 1px solid var(--border); }
+.project-actions .share-btn { border-color: var(--accent); color: var(--accent-text); }
+.project-actions .share-btn:hover:not(:disabled) { background: var(--accent-soft); }
+
+@media (max-width: 700px) {
+  /* On a phone the row wraps: the downloads keep their own line and lose the
+     rule, which would otherwise hang in the middle of nothing. */
+  .project-downloads { display: flex; flex: 1 1 100%; padding-left: 0; margin-left: 0; border-left: 0; }
+  .project-downloads button { flex: 1; padding: 8px 6px; }
+}

@@ -1138,25 +1138,35 @@ function TablePage() {
                   </div>
                 </div>
                 <div className="project-actions">
+                  {/* What you do WITH the project: open it here, or let somebody
+                      else open it. Share sat among the three download buttons
+                      and read as a fourth way to get a file, which is not what
+                      it is. */}
                   <button className={current ? '' : 'primary'} disabled={current && !project.dirty} onClick={withDoc(p.id, openDoc)}>
                     Open
                   </button>
-                  <button title="Download as PDF (grouped and totalled like the table)" onClick={withDoc(p.id, (d) => downloadPdf(d.name, sortedRows(d.rows)))}>
-                    PDF
-                  </button>
-                  <button title="Download as CSV (Excel)" onClick={withDoc(p.id, (d) => downloadCsv(d.name, sortedRows(d.rows)))}>
-                    CSV
-                  </button>
-                  <button title="Download the project file (.json)" onClick={withDoc(p.id, downloadProjectFile)}>
-                    File
-                  </button>
                   <button
+                    className="share-btn"
                     disabled={shareBusy === p.id}
-                    title={Sync.isOn() ? 'Make a link that opens just this project' : 'Set a workspace key first'}
+                    title={Sync.isOn() ? 'Make a link that opens just this project' : 'Set a workspace key above first'}
                     onClick={() => void shareProject(p)}
                   >
-                    {shareBusy === p.id ? '\u2026' : 'Share'}
+                    {shareBusy === p.id ? '\u2026' : '\u21ea Share'}
                   </button>
+
+                  {/* Three ways to take a copy away. Grouped, and set apart. */}
+                  <span className="project-downloads">
+                    <button title="Download as PDF (grouped and totalled like the table)" onClick={withDoc(p.id, (d) => downloadPdf(d.name, sortedRows(d.rows)))}>
+                      PDF
+                    </button>
+                    <button title="Download as CSV (Excel)" onClick={withDoc(p.id, (d) => downloadCsv(d.name, sortedRows(d.rows)))}>
+                      CSV
+                    </button>
+                    <button title="Download the project file (.json)" onClick={withDoc(p.id, downloadProjectFile)}>
+                      File
+                    </button>
+                  </span>
+
                   <button className="icon danger" title="Delete project" aria-label={`Delete ${p.name}`} onClick={() => deleteProject(p)}>
                     ✕
                   </button>
