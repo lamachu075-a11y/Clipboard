@@ -97,6 +97,16 @@ export interface Row {
   source: string;
   /** Your own note on this row (not extracted; not part of duplicate checks). */
   remark?: string;
+  /**
+   * Your own label for this row, for totalling a set of rows that no extracted
+   * column picks out.
+   *
+   * Separate from `remark` on purpose, and not just a second note: a remark is
+   * prose nobody adds up, a label is the thing rows are grouped and subtotalled
+   * BY. Putting both in one field would mean every stray note starting a group
+   * of its own.
+   */
+  label?: string;
 }
 
 /** Table view choices (per browser). groupBy / sumBy: a column name, '' for none, or 'auto'. */

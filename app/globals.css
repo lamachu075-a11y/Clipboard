@@ -632,3 +632,32 @@ button.autoread-start:hover { background: color-mix(in srgb, var(--ok) 10%, var(
 .share-box > b { display: block; margin-bottom: 4px; }
 .share-box p { margin: 4px 0; }
 .share-box input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+/* ===== row labels =====
+   Your own label on a row, which is what the subtotals group by. It reads as a
+   chip rather than as text, because unlike a remark it is a thing rows are
+   gathered INTO rather than a note about one. */
+#table td.label-cell { min-width: 6em; max-width: 180px; }
+#table td.label-cell button { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 4px; text-align: left; font: inherit; }
+#table td.label-cell .label-chip { background: var(--accent-soft); color: var(--accent-text); padding: 2px 8px; border-radius: 999px; font-size: 12.5px; overflow-wrap: anywhere; }
+#table td.label-cell .label-chip:hover { outline: 1px solid var(--accent); }
+#table td.label-cell .label-add { color: var(--muted); opacity: .55; font-size: 12.5px; white-space: nowrap; }
+#table tr:hover td.label-cell .label-add, #table td.label-cell .label-add:focus-visible { opacity: 1; }
+#table td.label-cell .label-add:hover { color: var(--accent); background: var(--surface-2); }
+#table td.label-cell.editing { padding: 3px 4px; }
+#table td.label-cell.editing input { width: 100%; min-width: 8em; padding: 4px 6px; }
+#table th.label-col { min-width: 6em; }
+
+@media print {
+  #table td.label-cell .label-add { display: none; }
+}
+
+@media (max-width: 700px) {
+  .table-wrap.as-table #table td.label-cell { min-width: 0; max-width: 92px; }
+  .table-wrap.as-table #table td.label-cell .label-add span { display: none; }
+  .table-wrap.as-table #table td.label-cell .label-add { opacity: .8; font-size: 15px; }
+  .table-wrap.cards #table td.label-cell { display: grid; grid-template-columns: minmax(84px, 34%) minmax(0, 1fr); gap: 10px; max-width: none; font-size: 15px; }
+  .table-wrap.cards #table td.label-cell::before { content: attr(data-label); color: var(--muted); font-size: 13px; }
+  .table-wrap.cards #table td.label-cell .label-add { opacity: 1; justify-self: start; font-size: 14px; }
+  .table-wrap.cards #table tr.subtotal td.label-cell, .table-wrap.cards #table tr.grand-total td.label-cell { display: none; }
+}

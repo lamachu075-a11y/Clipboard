@@ -41,6 +41,10 @@ interface DataTableProps {
   onRemark: (id: string, remark: string) => void;
   /** Remarks used before, offered while typing. */
   remarkOptions: string[];
+  /** Set (or clear, with '') a row's label - the thing rows are totalled by. */
+  onLabel: (id: string, label: string) => void;
+  /** Labels used before, offered while typing. */
+  labelOptions: string[];
   /** Change it to highlight every row (e.g. after opening a project). */
   highlightToken: number;
   /** Column the rows are grouped by ('' for none) and its groups. */
@@ -55,6 +59,54 @@ const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}
 
 /** Sort key and editing key for the Remarks column. */
 export const REMARK = '__remark';
+
+/** The same, for the Label column. */
+export const LABEL = '__label';
+
+/**
+ * A row's label: shown as a chip, or a "+ Label" button; click to type.
+ *
+ * The same shape as a remark and a different thing. A remark is prose nobody
+ * adds up; a label is what rows are grouped and subtotalled BY, which is why
+ * it reads as a chip rather than as text and why it has its own column.
+ */
+function LabelCell({ label, editing, onStart, onDone }: { label: string; editing: boolean; onStart: () => void; onDone: (value: string | null) => void }) {
+  if (editing) {
+    return (
+      <td className="label-cell editing" data-label="Label">
+        <input
+          autoFocus
+          list="labelOptions"
+          defaultValue={label}
+          maxLength={60}
+          placeholder="e.g. Monday, batch 2"
+          aria-label="Label"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') {
+              e.currentTarget.dataset.cancel = '1';
+              e.currentTarget.blur();
+            }
+          }}
+          onBlur={(e) => onDone(e.currentTarget.dataset.cancel ? null : e.currentTarget.value.trim())}
+        />
+      </td>
+    );
+  }
+  return (
+    <td className={'label-cell' + (label ? ' has-label' : '')} data-label="Label">
+      {label ? (
+        <button className="label-chip" title="Edit label" onClick={onStart}>
+          {label}
+        </button>
+      ) : (
+        <button className="label-add" title="Label this row so it is totalled with others" aria-label="Add label" onClick={onStart}>
+          ＋ <span>Label</span>
+        </button>
+      )}
+    </td>
+  );
+}
 
 /** A row's remark: shown as text, or a "+ Remark" button; click to type. */
 function RemarkCell({ remark, editing, onStart, onDone }: { remark: string; editing: boolean; onStart: () => void; onDone: (value: string | null) => void }) {
@@ -110,6 +162,8 @@ export default function DataTable({
   onExplain,
   onRemark,
   remarkOptions,
+  onLabel,
+  labelOptions,
   highlightToken,
   groupBy,
   groups,
@@ -201,6 +255,15 @@ export default function DataTable({
               </td>
             );
           })}
+          <LabelCell
+            label={r.label || ''}
+            editing={!!editing && editing.id === r.id && editing.col === LABEL}
+            onStart={() => setEditing({ id: r.id, col: LABEL })}
+            onDone={(value) => {
+              setEditing(null);
+              if (value !== null && value !== (r.label || '')) onLabel(r.id, value);
+            }}
+          />
           <RemarkCell
             remark={r.remark || ''}
             editing={!!editing && editing.id === r.id && editing.col === REMARK}
@@ -245,6 +308,7 @@ export default function DataTable({
           {c === sumBy ? formatNumber(value) : ''}
         </td>
       ))}
+      <td className="label-cell no-total" />
       <td className="remark no-total" />
       {keepSource ? <td className="source" /> : null}
       <td className="actions" />
@@ -254,6 +318,11 @@ export default function DataTable({
 
   return (
     <>
+      <datalist id="labelOptions">
+        {labelOptions.map((o) => (
+          <option key={o} value={o} />
+        ))}
+      </datalist>
       <datalist id="remarkOptions">
         {remarkOptions.map((o) => (
           <option key={o} value={o} />
@@ -271,6 +340,9 @@ export default function DataTable({
               {c}
             </th>
           ))}
+          <th className="label-col" data-sort={sort.col === LABEL ? sort.dir : undefined} onClick={() => onSort(LABEL)}>
+            Label
+          </th>
           <th className="remark-col" data-sort={sort.col === REMARK ? sort.dir : undefined} onClick={() => onSort(REMARK)}>
             Remarks
           </th>

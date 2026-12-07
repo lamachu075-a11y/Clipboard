@@ -20,13 +20,17 @@ export const sortedRows = (list: Row[]): Row[] =>
 /** True when any row has a remark (exports then get a Remarks column). */
 export const hasRemarks = (list: Row[]): boolean => list.some((r) => !!r.remark);
 
+/** The same for labels: the column appears only once somebody has used one. */
+export const hasLabelsOn = (list: Row[]): boolean => list.some((r) => !!(r.label || '').trim());
+
 /** [header, ...rows] with a "Captured" column first, and "Remarks" last when there are any. */
 export function matrixOf(list: Row[]): string[][] {
   const cols = columnsOf(list);
   const remarks = hasRemarks(list);
+  const labels = hasLabelsOn(list);
   return [
-    ['Captured', ...cols, ...(remarks ? ['Remarks'] : [])],
-    ...list.map((r) => [new Date(r.capturedAt).toISOString(), ...cols.map((c) => r.data[c] ?? ''), ...(remarks ? [r.remark || ''] : [])]),
+    ['Captured', ...cols, ...(labels ? ['Label'] : []), ...(remarks ? ['Remarks'] : [])],
+    ...list.map((r) => [new Date(r.capturedAt).toISOString(), ...cols.map((c) => r.data[c] ?? ''), ...(labels ? [r.label || ''] : []), ...(remarks ? [r.remark || ''] : [])]),
   ];
 }
 
@@ -45,6 +49,7 @@ export function jsonOf(list: Row[]): string {
     list.map((r) => {
       const o: Record<string, string> = { capturedAt: new Date(r.capturedAt).toISOString() };
       for (const c of columnsOfRow(r)) o[c] = r.data[c];
+      if (r.label) o.label = r.label;
       if (r.remark) o.remarks = r.remark;
       return o;
     }),
@@ -67,11 +72,12 @@ export function pdfOf(
 ): { bytes: Uint8Array<ArrayBuffer>; unsupported: string[] } {
   const cols = columnsOf(list);
   const remarks = hasRemarks(list);
-  const columns = ['#', 'Captured', ...cols, ...(remarks ? ['Remarks'] : [])];
+  const labels = hasLabelsOn(list);
+  const columns = ['#', 'Captured', ...cols, ...(labels ? ['Label'] : []), ...(remarks ? ['Remarks'] : [])];
   const toRows = (rows: Row[]): string[][] =>
-    rows.map((r, i) => [String(i + 1), fmtTime(r.capturedAt), ...cols.map((c) => r.data[c] ?? ''), ...(remarks ? [r.remark || ''] : [])]);
+    rows.map((r, i) => [String(i + 1), fmtTime(r.capturedAt), ...cols.map((c) => r.data[c] ?? ''), ...(labels ? [r.label || ''] : []), ...(remarks ? [r.remark || ''] : [])]);
   const totalRow = (label: string, total: number): string[] | undefined =>
-    sumBy ? ['', label, ...cols.map((c) => (c === sumBy ? formatNumber(total) : '')), ...(remarks ? [''] : [])] : undefined;
+    sumBy ? ['', label, ...cols.map((c) => (c === sumBy ? formatNumber(total) : '')), ...(labels ? [''] : []), ...(remarks ? [''] : [])] : undefined;
 
   const s = summarize(list, groupBy, sumBy);
   const grouped = groupBy && s.groups.length >= 2;
@@ -163,7 +169,7 @@ export function parseProject(input: unknown, fileName?: string): ParsedProject {
     const clean: Record<string, string> = {};
     const order: string[] = [];
     for (const [k, v] of Object.entries(data)) {
-      if ((k === 'capturedAt' || k === 'remarks') && data === src) continue;
+      if ((k === 'capturedAt' || k === 'remarks' || k === 'label') && data === src) continue;
       if (v == null || v === '' || typeof v === 'object') continue;
       clean[String(k)] = String(v);
       order.push(String(k));
@@ -176,6 +182,7 @@ export function parseProject(input: unknown, fileName?: string): ParsedProject {
       data: clean,
       cols: Array.isArray(src.cols) ? (src.cols as string[]).filter((c) => c in clean) : order,
       source: typeof src.source === 'string' ? src.source : '',
+      ...(typeof src.label === 'string' && src.label ? { label: src.label } : {}),
       ...(typeof src.remark === 'string' && src.remark ? { remark: src.remark } : typeof src.remarks === 'string' && src.remarks ? { remark: src.remarks } : {}),
     };
   };

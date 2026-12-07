@@ -9,10 +9,10 @@ import Store, { Library, columnsOf, uid } from '../lib/store.ts';
 import * as Sync from '../lib/sync.ts';
 import { BASE_PATH, download, pickTextFile, safeFileName, saveTextFile } from '../lib/files.ts';
 import { csvOf, fileOf, jsonOf, parseProject, pdfOf, sortedRows, tsvOf } from '../lib/projectio.ts';
-import { formatNumber, numericColumns, resolveGroupBy, resolveSumBy, summarize } from '../lib/summary.ts';
+import { formatNumber, numericColumns, resolveGroupBy, resolveSumBy, summarize, LABEL_KEY } from '../lib/summary.ts';
 import { Modal, ToastProvider, useDismiss, useIsTouch, useStored, useToast } from './common.tsx';
 import DataTable from './DataTable.tsx';
-import { REMARK } from './DataTable.tsx';
+import { REMARK, LABEL } from './DataTable.tsx';
 import type { SortState } from './DataTable.tsx';
 
 /** How the clipboard can be read in this browser. */
@@ -459,7 +459,8 @@ function TablePage() {
     list.sort((a, b) => {
       // Newest capture first by default, but rows of one capture stay in clipboard order.
       if (sort.col === '__time') return (a.capturedAt - b.capturedAt) * dir || (idx.get(a.id) ?? 0) - (idx.get(b.id) ?? 0);
-      const value = (r: Row): string => (sort.col === REMARK ? r.remark || '' : String(r.data[sort.col] ?? ''));
+      const value = (r: Row): string =>
+        sort.col === REMARK ? r.remark || '' : sort.col === LABEL ? r.label || '' : String(r.data[sort.col] ?? '');
       return value(a).localeCompare(value(b), undefined, { numeric: true, sensitivity: 'base' }) * dir;
     });
     return list;
@@ -503,6 +504,31 @@ function TablePage() {
         })
       )
     );
+  /**
+   * Put a label on a row, or take it off.
+   *
+   * The same shape as a remark deliberately: a label is a plain string on the
+   * row, not a column, so nothing about extraction or duplicate checks changes
+   * because somebody grouped their rows differently.
+   */
+  const onLabel = (id: string, label: string) =>
+    safely(() =>
+      Store.setRows(
+        Store.getRows().map((r) => {
+          if (r.id !== id) return r;
+          const next = { ...r };
+          if (label) next.label = label;
+          else delete next.label;
+          return next;
+        })
+      )
+    );
+  /** Labels already used, most used first - labelling the next row is one click. */
+  const labelOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of rows) if (r.label) counts.set(r.label, (counts.get(r.label) || 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([text]) => text);
+  }, [rows]);
   /** Remarks already used, most used first (offered while typing). */
   const remarkOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -955,6 +981,8 @@ function TablePage() {
               onExplain={explainInAdmin}
               onRemark={onRemark}
               remarkOptions={remarkOptions}
+              onLabel={onLabel}
+              labelOptions={labelOptions}
               highlightToken={highlightToken}
             />
           ) : (
@@ -1213,7 +1241,10 @@ interface ViewBarProps {
 
 /** Group by / Total choices, and Table / Cards on phones. */
 function ViewBar({ view, columns, numeric, autoGroup, autoSum, onChange }: ViewBarProps) {
-  const groupValue = view.groupBy === 'auto' || view.groupBy === '' || columns.includes(view.groupBy) ? view.groupBy : 'auto';
+  const groupValue =
+    view.groupBy === 'auto' || view.groupBy === '' || view.groupBy === LABEL_KEY || columns.includes(view.groupBy)
+      ? view.groupBy
+      : 'auto';
   const sumValue = view.sumBy === 'auto' || view.sumBy === '' || numeric.includes(view.sumBy) ? view.sumBy : 'auto';
   return (
     <div className="viewbar" id="viewbar">
@@ -1222,6 +1253,9 @@ function ViewBar({ view, columns, numeric, autoGroup, autoSum, onChange }: ViewB
         <select id="groupBy" value={groupValue} onChange={(e) => onChange({ groupBy: e.target.value })}>
           <option value="auto">Auto ({autoGroup || 'none'})</option>
           <option value="">No grouping</option>
+          {/* Offered whether or not anything is labelled yet, so choosing it
+              first and labelling rows afterwards works in that order. */}
+          <option value={LABEL_KEY}>Label (your own)</option>
           {columns.map((c) => (
             <option key={c} value={c}>
               {c}

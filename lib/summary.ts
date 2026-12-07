@@ -41,8 +41,29 @@ export function numericColumns(rows: Row[]): string[] {
 
 const findColumn = (cols: string[], wanted: string[]): string => cols.find((c) => wanted.includes(c.toLowerCase())) || '';
 
+/**
+ * Grouping by the label somebody put on the rows themselves.
+ *
+ * A sentinel rather than a column name, because a label is not in `r.data` -
+ * it is on the row - and because an extracted column genuinely called "Label"
+ * must not silently become this. The `@` cannot appear in a column name: those
+ * come from field labels, and the custom-field editor does not allow one.
+ */
+export const LABEL_KEY = '@label';
+
+/** What a row is grouped by: its own label, or one of its extracted columns. */
+export const groupValueOf = (row: Row, groupBy: string): string =>
+  String((groupBy === LABEL_KEY ? row.label : row.data[groupBy]) ?? '').trim();
+
+/** True when anybody has labelled anything - exports and pickers ask this. */
+export const hasLabels = (rows: Row[]): boolean => rows.some((r) => !!(r.label || '').trim());
+
 /** The column to group by: the chosen one if it exists, a "Platform" column for 'auto', or ''. */
 export function resolveGroupBy(rows: Row[], choice: string): string {
+  // Asked for by name, and it needs no column to exist - the labels are on the
+  // rows. Offered even when nothing is labelled yet, so choosing it and then
+  // labelling rows works in that order.
+  if (choice === LABEL_KEY) return LABEL_KEY;
   const cols = columnsOf(rows);
   if (choice === 'auto') return findColumn(cols, AUTO_GROUP);
   return cols.find((c) => c.toLowerCase() === choice.toLowerCase()) || '';
@@ -88,7 +109,7 @@ export function summarize(rows: Row[], groupBy: string, sumBy: string): Summary 
   const groups = new Map<string, Group>();
   if (groupBy) {
     for (const r of rows) {
-      const raw = String(r.data[groupBy] ?? '').trim();
+      const raw = groupValueOf(r, groupBy);
       const id = raw.toLowerCase();
       let g = groups.get(id);
       if (!g) groups.set(id, (g = { key: raw, label: raw || NO_VALUE, rows: [], total: 0 }));
