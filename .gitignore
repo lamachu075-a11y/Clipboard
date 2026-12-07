@@ -6,3 +6,12 @@ public/clipboard-extractor-source.zip
 .DS_Store
 next-env.d.ts
 *.tsbuildinfo
+
+# The sync service's database, if it is ever run without CLIP_SYNC_DATA set.
+# Deployed it lives in /var/lib/clip-sync, deliberately outside the checkout -
+# a library of saved projects should not be something a rebuild can delete, or
+# a commit can publish.
+data/
+*.db
+*.db-wal
+*.db-shm

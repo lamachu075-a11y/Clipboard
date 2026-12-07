@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type { Project, ProjectDoc, ProjectSummary, Row, ViewPrefs } from '../lib/types.ts';
 import { extract, normalizeSettings, rulesOf, sameRules } from '../lib/extractor.ts';
 import Store, { Library, columnsOf, uid } from '../lib/store.ts';
+import * as Sync from '../lib/sync.ts';
 import { BASE_PATH, download, pickTextFile, safeFileName, saveTextFile } from '../lib/files.ts';
 import { csvOf, fileOf, jsonOf, parseProject, pdfOf, sortedRows, tsvOf } from '../lib/projectio.ts';
 import { formatNumber, numericColumns, resolveGroupBy, resolveSumBy, summarize } from '../lib/summary.ts';
@@ -99,6 +100,75 @@ function TablePage() {
       })
       .catch((e) => setLibraryError(e.message || String(e)));
   }, []);
+
+  // ---------- sharing the library between browsers ----------
+
+  // The key is a capability: whoever holds it shares the library. It lives in
+  // this browser and is sent as a header, never put in a URL.
+  const [workspaceKey, setWorkspaceKey] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [syncNote, setSyncNote] = useState('');
+  useEffect(() => setWorkspaceKey(Sync.getKey()), []);
+
+  /**
+   * Reconcile with the workspace, then redraw.
+   *
+   * `quiet` is for the automatic run when the dialog opens: it says nothing
+   * when there is no key and nothing when the network is simply absent, both
+   * of which are ordinary rather than faults. A pressed button says either
+   * way, because somebody is waiting to be told.
+   */
+  const syncNow = useCallback(
+    async (quiet = false) => {
+      if (!Sync.isOn()) {
+        if (!quiet) setSyncNote(`A key of at least ${Sync.MIN_KEY} characters is needed.`);
+        return;
+      }
+      setSyncing(true);
+      if (!quiet) setSyncNote('Syncing…');
+      const outcome = await Library.sync();
+      setSyncing(false);
+      refreshLibrary();
+      if (!outcome.ok) {
+        setSyncNote(quiet ? '' : outcome.error || 'Sync failed.');
+        return;
+      }
+      const moved = [
+        outcome.pulled ? `${outcome.pulled} in` : '',
+        outcome.pushed ? `${outcome.pushed} out` : '',
+        outcome.deleted ? `${outcome.deleted} removed` : '',
+      ].filter(Boolean);
+      setSyncNote(moved.length ? `Synced \u00b7 ${moved.join(', ')}` : 'Up to date');
+    },
+    [refreshLibrary]
+  );
+
+  // Opening the list is the moment somebody wants it to be right.
+  useEffect(() => {
+    if (projectsOpen) void syncNow(true);
+  }, [projectsOpen, syncNow]);
+
+  // ---------- sharing one project ----------
+
+  const [share, setShare] = useState<Sync.MadeShare | null>(null);
+  const [shareBusy, setShareBusy] = useState('');
+  const [openCode, setOpenCode] = useState('');
+  const [openingShared, setOpeningShared] = useState(false);
+
+  /** A link for one project. The secret comes back once and is not stored. */
+  const shareProject = async (p: ProjectSummary) => {
+    if (!Sync.isOn()) return toast('Set a workspace key first \u2014 a share lives on the server.');
+    setShareBusy(p.id);
+    setShare(null);
+    try {
+      setShare(await Sync.createShare(p.id));
+    } catch (e) {
+      toast(errMsg(e));
+    } finally {
+      setShareBusy('');
+    }
+  };
+
   useEffect(() => {
     refreshLibrary();
     return Store.onChange((k) => k === 'library' && refreshLibrary());
@@ -565,6 +635,41 @@ function TablePage() {
     return fn(doc);
   };
 
+  /**
+   * Open somebody else's project from a code or a pasted link.
+   *
+   * It arrives as a project like any other and is NOT saved to the library:
+   * what somebody shared is theirs, and quietly keeping a copy of it is not
+   * what "open" means. Save project puts it in this library if that is wanted.
+   */
+  const openSharedProject = useCallback(
+    async (code: string) => {
+      setOpeningShared(true);
+      try {
+        const doc = await Sync.openShared(code);
+        await openDoc({ ...doc, id: uid(), savedAt: 0 } as ProjectDoc);
+        setProjectsOpen(false);
+        setOpenCode('');
+        toast(`Opened \u201c${doc.name}\u201d \u00b7 shared with you`);
+      } catch (e) {
+        toast(errMsg(e));
+      } finally {
+        setOpeningShared(false);
+      }
+    },
+    [openDoc, toast]
+  );
+
+  // A link somebody followed. Read once, and taken out of the address bar with
+  // it, so the secret does not sit in history or get read off a shared screen.
+  useEffect(() => {
+    const code = Sync.shareCodeInUrl();
+    if (code) void openSharedProject(code);
+    // Once, on arrival. openSharedProject is stable enough and re-running this
+    // would reopen a link that has already been cleared from the address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const deleteProject = async (p: ProjectSummary) => {
     if (!confirm(`Delete "${p.name}" (${plural(p.rowCount, 'row')}) from Projects? This cannot be undone.`)) return;
     await Library.remove(p.id);
@@ -902,7 +1007,94 @@ function TablePage() {
             </button>
           </div>
         </div>
-        <p className="muted small">Saved projects stay in this browser. Download a project as a file to keep a backup or move it to another computer.</p>
+        <div className="sync-row">
+          <label className="sync-label" htmlFor="workspaceKey">
+            Workspace key
+          </label>
+          <input
+            id="workspaceKey"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={`At least ${Sync.MIN_KEY} characters`}
+            value={workspaceKey}
+            onChange={(e) => setWorkspaceKey(e.target.value)}
+            onBlur={() => {
+              Sync.setKey(workspaceKey);
+              setSyncNote(Sync.isOn() ? '' : workspaceKey ? `That is shorter than ${Sync.MIN_KEY} characters.` : 'Sharing is off.');
+              if (Sync.isOn()) void syncNow();
+            }}
+          />
+          <button id="syncNow" disabled={syncing} onClick={() => void syncNow()} title="Send and fetch saved projects now">
+            {syncing ? 'Syncing…' : 'Sync now'}
+          </button>
+          {syncNote ? <span className="sync-note">{syncNote}</span> : null}
+        </div>
+        <p className="muted small">
+          {Sync.isOn() || workspaceKey.length >= Sync.MIN_KEY
+            ? 'Every browser with this key shares these projects. The key is held here and sent as a header \u2014 it is never put in a link.'
+            : 'Saved projects stay in this browser. Set a workspace key to share them with your other devices, or download a project as a file to move it by hand.'}
+        </p>
+        <div className="sync-row">
+          <label className="sync-label" htmlFor="openShared">
+            Open a shared project
+          </label>
+          <input
+            id="openShared"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Paste a share link or code"
+            value={openCode}
+            onChange={(e) => setOpenCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && openCode.trim()) void openSharedProject(openCode);
+            }}
+          />
+          <button disabled={openingShared || !openCode.trim()} onClick={() => void openSharedProject(openCode)}>
+            {openingShared ? 'Opening\u2026' : 'Open project'}
+          </button>
+        </div>
+
+        {share ? (
+          <div className="share-box">
+            <b>Link for \u201c{share.name}\u201d</b>
+            <p className="muted small">
+              Anyone with this link can open this one project, read-only. They need no key of their own, and it opens
+              nothing else. The secret is in the part after the # \u2014 which browsers never send to a server.
+            </p>
+            <div className="sync-row">
+              <input readOnly value={Sync.shareLink(share.code)} onFocus={(e) => e.target.select()} />
+              <button
+                className="primary"
+                onClick={() => {
+                  navigator.clipboard?.writeText(Sync.shareLink(share.code)).then(
+                    () => toast('Link copied'),
+                    () => toast('Could not copy \u2014 select it and copy by hand')
+                  );
+                }}
+              >
+                Copy link
+              </button>
+              <button
+                title="Just the code, for pasting into Open a shared project"
+                onClick={() => {
+                  navigator.clipboard?.writeText(share.code).then(
+                    () => toast('Code copied'),
+                    () => toast('Could not copy \u2014 select it and copy by hand')
+                  );
+                }}
+              >
+                Copy code
+              </button>
+              <button onClick={() => setShare(null)}>Done</button>
+            </div>
+            <p className="muted small">
+              Shown once. Make another link if this is lost \u2014 and the old one keeps working until it is revoked.
+            </p>
+          </div>
+        ) : null}
+
         <div id="projectList" className="project-list">
           {libraryError ? <p className="err">{libraryError}</p> : null}
           {library && !library.length ? <p className="muted">No saved projects yet. Click &quot;Save project&quot; to keep the current table here.</p> : null}
@@ -929,6 +1121,13 @@ function TablePage() {
                   </button>
                   <button title="Download the project file (.json)" onClick={withDoc(p.id, downloadProjectFile)}>
                     File
+                  </button>
+                  <button
+                    disabled={shareBusy === p.id}
+                    title={Sync.isOn() ? 'Make a link that opens just this project' : 'Set a workspace key first'}
+                    onClick={() => void shareProject(p)}
+                  >
+                    {shareBusy === p.id ? '\u2026' : 'Share'}
                   </button>
                   <button className="icon danger" title="Delete project" aria-label={`Delete ${p.name}`} onClick={() => deleteProject(p)}>
                     ✕

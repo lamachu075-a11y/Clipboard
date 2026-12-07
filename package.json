@@ -8,7 +8,9 @@
     "build": "tsx scripts/bundle-source.ts && next build",
     "start": "tsx scripts/serve.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts && npm run test:sync",
+    "test:sync": "node server/sync.test.mjs",
+    "sync": "node server/sync.js"
   },
   "license": "MIT",
   "type": "module",

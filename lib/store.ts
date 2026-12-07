@@ -13,6 +13,8 @@
  * Changes made in another tab are broadcast through the `storage` event.
  */
 import { normalizeSettings, rowKey } from './extractor.ts';
+import * as Sync from './sync.ts';
+import type { SyncOutcome } from './sync.ts';
 import type { Project, ProjectDoc, ProjectSummary, Row, RowData, Settings, SettingsInput, ViewPrefs } from './types.ts';
 
 /** Group by Platform and total Credit automatically; phones show a table. */
@@ -205,13 +207,107 @@ export const Library = {
   async get(id: string): Promise<ProjectDoc | undefined> {
     return (await tx('readonly', (s) => s.get(id))) as ProjectDoc | undefined;
   },
+
+  /**
+   * Save, here and then everywhere.
+   *
+   * The local write happens FIRST and is what the caller waits on: a project
+   * is saved the moment IndexedDB has it, whether or not a network exists. The
+   * push is what makes it appear on the other machines, and a push that fails
+   * is not a save that failed - the next sync carries it.
+   */
   async put(doc: ProjectDoc): Promise<void> {
     await tx('readwrite', (s) => s.put(doc));
     libraryChanged();
+    if (Sync.isOn()) {
+      Sync.pushProject(doc).catch(() => {
+        // Offline, or refused as stale. Neither is worth interrupting a save
+        // for, and Library.sync() settles both when it next runs.
+      });
+    }
   },
+
+  /**
+   * Remove, here and then everywhere.
+   *
+   * The server keeps a tombstone rather than forgetting the project, which is
+   * what stops a device that never heard about this pushing it back.
+   */
   async remove(id: string): Promise<void> {
     await tx('readwrite', (s) => s.delete(id));
     libraryChanged();
+    if (Sync.isOn()) {
+      Sync.deleteProject(id).catch(() => { /* as above */ });
+    }
+  },
+
+  /**
+   * Reconcile this browser with the workspace.
+   *
+   * Both directions, every time, from the full list rather than from a
+   * watermark. The lists are summaries - no rows - so this is small, and the
+   * alternative (trusting a watermark for the push side too) gets a project
+   * stranded whenever a push failed quietly: the watermark moves on, and
+   * nothing ever notices the local copy that was never sent.
+   */
+  async sync(): Promise<SyncOutcome> {
+    if (!Sync.isOn()) return { ok: false, error: 'No workspace key is set.' };
+
+    let changes;
+    try {
+      changes = await Sync.fetchChanges(0);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Sync failed.' };
+    }
+
+    const mine = new Map((await Library.list()).map((it) => [it.id, it]));
+    const theirs = new Map(changes.projects.map((it) => [it.id, it]));
+    let pulled = 0;
+    let pushed = 0;
+    let deleted = 0;
+
+    // Deleted elsewhere. Done first, so a project removed on another machine
+    // is not briefly pulled back before being removed again.
+    for (const gone of changes.deleted) {
+      const held = mine.get(gone.id);
+      if (!held) continue;
+      // Edited here AFTER the delete: that is a new project, not a stale copy,
+      // and it goes up rather than being thrown away.
+      if ((held.savedAt || 0) > gone.deletedAt) continue;
+      await tx('readwrite', (s) => s.delete(gone.id));
+      mine.delete(gone.id);
+      deleted += 1;
+    }
+
+    // Theirs is newer, or we have never seen it.
+    for (const [id, remote] of theirs) {
+      const held = mine.get(id);
+      if (held && (held.savedAt || 0) >= (remote.savedAt || 0)) continue;
+      try {
+        const { project } = await Sync.fetchProject(id);
+        await tx('readwrite', (s) => s.put(project));
+        pulled += 1;
+      } catch {
+        // One project failing to come down must not stop the rest.
+      }
+    }
+
+    // Ours is newer, or they have never seen it.
+    for (const [id, held] of mine) {
+      const remote = theirs.get(id);
+      if (remote && (remote.savedAt || 0) >= (held.savedAt || 0)) continue;
+      const doc = (await tx('readonly', (s) => s.get(id))) as ProjectDoc | undefined;
+      if (!doc) continue;
+      try {
+        if ((await Sync.pushProject(doc)) === 'saved') pushed += 1;
+      } catch {
+        // As above: the next sync tries again.
+      }
+    }
+
+    Sync.rememberMark(changes.now);
+    if (pulled || deleted) libraryChanged();
+    return { ok: true, pulled, pushed, deleted };
   },
 };
 

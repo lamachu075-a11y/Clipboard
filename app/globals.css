@@ -616,3 +616,19 @@ button.autoread-start:hover { background: color-mix(in srgb, var(--ok) 10%, var(
   .table-wrap.as-table #table { font-size: 12.5px; }
   .table-wrap.as-table #table th, .table-wrap.as-table #table td { padding: 6px 4px; }
 }
+/* Sharing the project library between browsers.
+   One row in the Projects dialog: the workspace key, a way to sync now, and
+   whatever the last sync had to say. It wraps on a phone rather than pushing
+   the dialog wider than the screen. */
+.sync-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+.sync-label { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.sync-row input { flex: 1 1 220px; min-width: 0; }
+.sync-note { color: var(--muted); font-size: 12px; flex: 1 1 100%; }
+
+/* A share link, shown once after it is made. Set apart from the project list
+   because it carries a secret and is the one thing on this dialog that cannot
+   be recovered by looking again. */
+.share-box { border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; margin: 0 0 10px; background: var(--accent-soft); }
+.share-box > b { display: block; margin-bottom: 4px; }
+.share-box p { margin: 4px 0; }
+.share-box input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
