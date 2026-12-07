@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   images: { unoptimized: true },
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
+  // Let `next build` interrupt for published SECURITY advisories only, which is
+  // how 16.4.3 came to be upgraded to 16.5.1. Without it set, the same build
+  // can stop for ordinary version news, and a deploy script reads any non-zero
+  // exit as a failed build.
+  experimental: { agentUpgrade: 'security' },
 };
 
 export default nextConfig;
