@@ -668,32 +668,28 @@ function TablePage() {
    * what somebody shared is theirs, and quietly keeping a copy of it is not
    * what "open" means. Save project puts it in this library if that is wanted.
    */
-  const openSharedProject = useCallback(
-    async (code: string) => {
-      setOpeningShared(true);
-      try {
-        const doc = await Sync.openShared(code);
-        await openDoc({ ...doc, id: uid(), savedAt: 0 } as ProjectDoc);
-        setProjectsOpen(false);
-        setOpenCode('');
-        toast(`Opened \u201c${doc.name}\u201d \u00b7 shared with you`);
-      } catch (e) {
-        toast(errMsg(e));
-      } finally {
-        setOpeningShared(false);
-      }
-    },
-    [openDoc, toast]
-  );
+  /**
+   * Somebody else's shared table is SHOWN, not opened here.
+   *
+   * It used to load into this app, which meant asking the visitor about their
+   * own unsaved rows, offering to replace the extraction rules in their Admin
+   * panel, and then overwriting their table. None of that is what following a
+   * link to look at something should do, so the code goes to the read-only
+   * view and this app is left exactly as it was.
+   */
+  const openSharedProject = useCallback((code: string) => {
+    const trimmed = String(code || '').trim();
+    if (!trimmed) return;
+    const bare = trimmed.includes('#share=') ? trimmed.split('#share=')[1] : trimmed;
+    setOpeningShared(true);
+    window.location.href = `${BASE_PATH}${Sync.SHARED_PATH}#share=${bare}`;
+  }, []);
 
-  // A link somebody followed. Read once, and taken out of the address bar with
-  // it, so the secret does not sit in history or get read off a shared screen.
+  // A share link opened against the app rather than the view - an older link,
+  // or somebody who trimmed the path. Sent on rather than acted on here.
   useEffect(() => {
     const code = Sync.shareCodeInUrl();
-    if (code) void openSharedProject(code);
-    // Once, on arrival. openSharedProject is stable enough and re-running this
-    // would reopen a link that has already been cleared from the address.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (code) window.location.href = `${BASE_PATH}${Sync.SHARED_PATH}#share=${code}`;
   }, []);
 
   const deleteProject = async (p: ProjectSummary) => {
@@ -1076,10 +1072,10 @@ function TablePage() {
             value={openCode}
             onChange={(e) => setOpenCode(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && openCode.trim()) void openSharedProject(openCode);
+              if (e.key === 'Enter' && openCode.trim()) openSharedProject(openCode);
             }}
           />
-          <button disabled={openingShared || !openCode.trim()} onClick={() => void openSharedProject(openCode)}>
+          <button disabled={openingShared || !openCode.trim()} onClick={() => openSharedProject(openCode)}>
             {openingShared ? 'Opening\u2026' : 'Open project'}
           </button>
         </div>

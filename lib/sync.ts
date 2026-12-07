@@ -207,10 +207,24 @@ export const listShares = (): Promise<{ shares: ShareRecord[] }> =>
 export const revokeShare = (shareId: string): Promise<void> =>
   call<void>('DELETE', `/api/shares/${encodeURIComponent(shareId)}`);
 
-/** The link to pass on, with the secret in the fragment. */
+/** Where a shared table is shown: a page of its own, not the app. */
+// With a trailing slash, matching next.config.ts. Without it the server
+// answers 308 to /shared/ and the link anybody clicks takes an extra hop for
+// no reason - fragments survive a redirect, but the hop is avoidable.
+export const SHARED_PATH = '/shared/';
+
+/**
+ * The link to pass on, with the secret in the fragment.
+ *
+ * It points at the read-only view rather than at the app. Opening somebody
+ * else's project INSIDE the app asked the visitor about their own unsaved
+ * rows, offered to replace their extraction rules, and overwrote their table -
+ * which is no way to treat somebody who followed a link to look at something.
+ */
 export function shareLink(code: string): string {
-  const origin = isBrowser ? `${window.location.origin}${window.location.pathname}` : '';
-  return `${origin}#share=${code}`;
+  if (!isBrowser) return `${SHARED_PATH}#share=${code}`;
+  const base = (process.env.NEXT_PUBLIC_BASE_PATH as string) || '';
+  return `${window.location.origin}${base}${SHARED_PATH}#share=${code}`;
 }
 
 /**

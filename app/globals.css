@@ -676,3 +676,17 @@ button.autoread-start:hover { background: color-mix(in srgb, var(--ok) 10%, var(
   .project-downloads { display: flex; flex: 1 1 100%; padding-left: 0; margin-left: 0; border-left: 0; }
   .project-downloads button { flex: 1; padding: 8px 6px; }
 }
+
+/* ===== the shared, read-only view =====
+   Its own page rather than the app in a different mood: a visitor who followed
+   a link gets a table and nothing that could change their own copy. */
+.shared { max-width: 1100px; margin: 0 auto; padding: 18px 16px 40px; }
+.shared h1 { margin: 0 0 2px; font-size: 20px; overflow-wrap: anywhere; }
+.shared-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.shared-head .row { display: flex; gap: 6px; }
+.shared .table-wrap { border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+.shared tr.group-head td { background: var(--group); font-weight: 600; }
+.shared tr.subtotal td, .shared tr.grand-total td { text-align: right; background: var(--surface); }
+.shared tr.grand-total td { border-top: 2px solid var(--border); }
+.shared-foot { margin-top: 14px; }
+.shared .sync-row { max-width: 560px; }
