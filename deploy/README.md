@@ -1,5 +1,13 @@
 # Host Clipboard Extractor on a subdomain of your server
 
+> **This covers the app alone — static files, no backend.** That is still a
+> valid way to run it, and the script below does it with Nginx.
+>
+> It is **not** how clip.gltools.pro runs. That deployment uses Caddy and also
+> runs the sync service, without which saved projects do not follow you between
+> browsers and share links do nothing. See **[SERVER.md](SERVER.md)** for the
+> wiring, and the config files beside it.
+
 This puts the app on its own subdomain (for example `https://clip.example.com`) on a server
 that already runs other sites with **Nginx**. Your existing apps keep running: the script only
 adds a new site for the subdomain, checks the whole Nginx configuration before reloading, and

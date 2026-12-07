@@ -1,0 +1,44 @@
+# The Caddy site for clip.gltools.pro, as it runs.
+#
+# Static files, plus one path that is not: /api/* is the sync service, which
+# is what makes saved projects follow you between browsers and what serves a
+# share link. Everything else is the built output of `npm run build`.
+#
+# Caddy gets and renews the certificate itself - there is no certbot here, and
+# no cron entry for renewal.
+#
+# NOTE for this host: Caddy 2.6.2 PANICS on `systemctl reload`. Use
+# `systemctl restart caddy` after changing this, which costs about a second of
+# downtime on every site this Caddy serves.
+
+clip.gltools.pro {
+	encode zstd gzip
+
+	# Saved projects, shared between every browser holding the same workspace
+	# key. The site itself stays static files; this one path is a service, so
+	# a project saved on one machine exists on the others. See
+	# ~/clipboard-extractor/server/sync.js - it holds no key, only hashes.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8788
+	}
+
+	root * /var/www/clip.gltools.pro
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	# Build files carry content hashes in their names: cache them for a year.
+	header /_next/static/* Cache-Control "public, max-age=31536000, immutable"
+
+	# Pages are exported with trailing slashes: /admin/ -> /admin/index.html
+	try_files {path} {path}/ {path}.html
+	file_server
+
+	handle_errors {
+		@notfound expression {err.status_code} == 404
+		rewrite @notfound /404.html
+		file_server
+	}
+}

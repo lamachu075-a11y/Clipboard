@@ -1,0 +1,12 @@
+# A copy of the saved-project database, daily at 03:17.
+#
+# Not on the hour: everything else on a machine runs at :00, and a backup that
+# queues behind them is one taken at an unpredictable time.
+#
+# The script takes the copy with VACUUM INTO - safe while the service is
+# writing - then opens it, integrity-checks it and compares its row counts
+# against the source. A copy that disagrees is kept and the run exits non-zero,
+# so cron reports it rather than it passing quietly.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 3 * * * root /usr/bin/node --no-warnings /root/clipboard-extractor/server/backup.js >> /var/log/clip-sync-backup.log 2>&1
