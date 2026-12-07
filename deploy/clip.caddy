@@ -32,6 +32,15 @@ clip.gltools.pro {
 	# Build files carry content hashes in their names: cache them for a year.
 	header /_next/static/* Cache-Control "public, max-age=31536000, immutable"
 
+	# The HTML is the opposite case and must say so. Without a Cache-Control
+	# of its own a browser caches it heuristically, and because the chunks it
+	# names ARE immutable, a stale index.html pins somebody to an old build
+	# that nothing can dislodge - the deploy lands, the files are right, and
+	# the person still sees last week's app. It is how a shipped button went
+	# missing for somebody who was looking straight at where it should be.
+	@html path / /index.html /admin/ /admin/index.html /shared/ /shared/index.html /404.html
+	header @html Cache-Control "no-cache"
+
 	# Pages are exported with trailing slashes: /admin/ -> /admin/index.html
 	try_files {path} {path}/ {path}.html
 	file_server
